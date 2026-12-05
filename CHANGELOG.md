@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.12.3
+
+- **No more endless "Connecting…" for earbuds picked from their broadcast** (Galaxy Buds3 FE). They show *Battery only* with the battery from the broadcast, and Pinna keeps trying every other way in to the same earbuds: the connection iOS has for audio, the earbuds' other identities, and pairing mode (put the earbuds in pairing mode and Pinna connects right away).
+- Picking **another pair** now starts clean: battery, broadcast key, model, saved identities and battery history of the previous pair are dropped. Before, the battery shown could still come from the old pair – or from other Samsung buds that happened to be nearby.
+- *Battery only* (connected without Samsung's data channel) is no longer a dead end: Pinna keeps looking for a connection that has it.
+- Late replies from a dropped connection attempt are ignored. They could make Pinna use the control channel of one connection while writing to another, so settings failed to send.
+- A connection that came up without the data channel is closed when a better one wins, instead of staying open unused.
+
 ## 1.12.2
 
 - **Earbuds that only broadcast now show up in *Choose your earbuds*.** Buds playing audio to the iPhone often send just Samsung's advertisement – not connectable and without a name – and the list skipped them (seen with Galaxy Buds3 FE). The model is read from the advertisement, and buds connected to the iPhone are also found through their audio and device-info services.

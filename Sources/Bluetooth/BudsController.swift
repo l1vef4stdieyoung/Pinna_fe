@@ -9,6 +9,7 @@ enum LinkState: Equatable {
     case unauthorized
     case searching          // looking for the buds
     case connecting
+    case advertisingOnly    // picked from a broadcast: battery only until it accepts a connection
     case ready              // control path available
     case noControlPath      // connected, but this device has no Samsung data path
 }
@@ -137,6 +138,14 @@ final class BudsController: NSObject, ObservableObject {
     /// Cancelled on purpose; `didDisconnect` connects it again. Connecting before
     /// that callback lets the late disconnect cancel the new attempt (idea from the Pinna-Buds-FE fork).
     private var restartAfterCancellation: UUID?
+    /// The picked identity only broadcasts (not connectable, e.g. Buds3 FE playing
+    /// over Bluetooth Classic): battery comes from the broadcast, and every other
+    /// way in to the same earbuds is tried until one accepts a connection.
+    private var selectedAdvertisingOnly = UserDefaults.standard.bool(forKey: "pinna.advertisingOnly") {
+        didSet { UserDefaults.standard.set(selectedAdvertisingOnly, forKey: "pinna.advertisingOnly") }
+    }
+    /// State while a connect is pending.
+    private var pendingState: LinkState { selectedAdvertisingOnly ? .advertisingOnly : .connecting }
 
     override init() {
         super.init()
@@ -207,7 +216,7 @@ final class BudsController: NSObject, ObservableObject {
 
     private func cancelForRestart(_ p: CBPeripheral) {
         restartAfterCancellation = p.identifier
-        state = .connecting
+        state = pendingState
         connectIssued = Date()
         central.cancelPeripheralConnection(p)
     }
@@ -217,6 +226,7 @@ final class BudsController: NSObject, ObservableObject {
         if let p = peripheral { central.cancelPeripheralConnection(p) }
         cancelAlternates()
         peripheral = nil; rx = nil; token = nil; knownID = nil; knownIDs = []; restartAfterCancellation = nil
+        selectedAdvertisingOnly = false
         UserDefaults.standard.removeObject(forKey: "pinna.peripherals")
         for key in ["pinna.adv.token", "pinna.peripheral", "pinna.name", "pinna.model"] { UserDefaults.standard.removeObject(forKey: key) }
         deviceName = nil; modelNumber = nil; model = .unknown; firmware = nil; volume = nil
@@ -230,17 +240,76 @@ final class BudsController: NSObject, ObservableObject {
     func connect(to id: UUID) {
         guard central.state == .poweredOn,
               let p = central.retrievePeripherals(withIdentifiers: [id]).first else { return }
+        let picked = nearby.first(where: { $0.id == id })
+        if id != knownID && !knownIDs.contains(id) {
+            startNewPair(keeping: id, name: picked?.name ?? p.name, model: picked?.model ?? .unknown)
+        }
         knownID = id
         UserDefaults.standard.set(id.uuidString, forKey: "pinna.peripheral")
-        if let picked = nearby.first(where: { $0.id == id }) {
-            if model == .unknown, picked.model != .unknown { model = picked.model }
-            if !picked.connectable, !picked.connectedToPhone {
-                // Not accepting connections right now: the pending connect completes
-                // as soon as it does; battery keeps coming from the advertisement.
-                note("Picked \(tag(p)) (\(picked.model.name)), advertising only – waiting for it to accept a connection")
-            }
+        if model == .unknown, let m = picked?.model, m != .unknown { model = m }
+        selectedAdvertisingOnly = picked.map { !$0.connectable && !$0.connectedToPhone } ?? false
+        if selectedAdvertisingOnly {
+            // Not accepting connections: the pending connect completes if it ever
+            // does, battery comes from the broadcast, and other ways in are tried.
+            note("Picked \(tag(p)) (\(model.name)), broadcast only – battery from the broadcast, looking for a connectable way in")
         }
+        retryNotBefore = .distantPast   // the user asked: don't wait out an earlier failure
         connect(p)
+        connectSystemPeers()
+    }
+
+    /// A different pair was picked: drop what belonged to the previous one, so its
+    /// battery, broadcast key, model and identities don't mix with the new earbuds.
+    private func startNewPair(keeping id: UUID, name: String?, model newModel: BudsModel) {
+        cancelAlternates()
+        // An attempt already running to the picked device (found automatically) is kept.
+        if let old = peripheral, old.identifier != id {
+            central.cancelPeripheralConnection(old)
+            peripheral = nil; rx = nil; volumeControl = nil; volume = nil
+        }
+        restartAfterCancellation = nil
+        knownIDs = []; token = nil
+        for key in ["pinna.peripherals", "pinna.adv.token", "pinna.model", "pinna.name"] { UserDefaults.standard.removeObject(forKey: key) }
+        modelNumber = nil; firmware = nil; model = newModel
+        deviceName = name
+        if let name = name { UserDefaults.standard.set(name, forKey: "pinna.name") }
+        battery = BatteryLevels(); merge = BatteryMerge(); advUpdated = nil; lowBattery = LowBatteryWatch()
+        BatteryHistoryStore.shared.clear()  // the history belongs to the previous pair
+        note("New earbuds picked: \(name ?? "?")")
+    }
+
+    /// Buds connected to the iPhone for audio may show the Samsung data path to the
+    /// system under another identity than the picked one. Try those too while the
+    /// app is not in control.
+    private func connectSystemPeers() {
+        guard central.state == .poweredOn, state != .ready, peripheral != nil else { return }
+        let peers = central.retrieveConnectedPeripherals(withServices: [Self.dataPathService])
+        for p in peers where p.identifier != peripheral?.identifier && !alternates.contains(where: { $0.identifier == p.identifier }) {
+            // Only one pair of Samsung buds connected to this iPhone: they are ours.
+            guard knownIDs.contains(p.identifier) || p.identifier == knownID || namesMatch(p.name) || peers.count == 1 else { continue }
+            tryAlternate(p, reason: "connected to the iPhone with the Samsung data channel")
+        }
+    }
+
+    /// Waits for `p` next to the main attempt; whichever answers first wins.
+    private func tryAlternate(_ p: CBPeripheral, reason: String) {
+        if alternates.count >= 6 {
+            // Rotating private addresses: keep only the newest few attempts.
+            let oldest = alternates.removeFirst()
+            if oldest.state != .connected { central.cancelPeripheralConnection(oldest) }
+        }
+        p.delegate = self
+        alternates.append(p)
+        central.connect(p, options: connectOptions)
+        note("Also trying \(tag(p)) (\(reason))")
+    }
+
+    /// The same earbuds under another identity: the same name, or – when they were
+    /// picked from a broadcast without a usable name – a name of the same model.
+    private func namesMatch(_ name: String?) -> Bool {
+        guard let name = name, !name.isEmpty else { return false }
+        if let ours = deviceName, name == ours { return true }
+        return selectedAdvertisingOnly && model != .unknown && BudsModel.detect(modelNumber: nil, name: name) == model
     }
 
     /// Refresh the picker list with devices already connected to the iPhone.
@@ -295,13 +364,18 @@ final class BudsController: NSObject, ObservableObject {
                 // The disconnect callback never came: connect without it.
                 self.restartAfterCancellation = nil
                 self.connect(p)
-            } else if self.state == .connecting, self.peripheral?.state != .connected,
+            } else if self.state == .connecting || self.state == .advertisingOnly, self.peripheral?.state != .connected,
                       let issued = self.connectIssued, Date().timeIntervalSince(issued) > 150 {
                 // After Bluetooth is toggled or the case is reopened a pending
                 // connect can go stale; issue a fresh one.
                 // Only a rare safety net: a single earbud answers seldom, and
                 // cancelling every 30 s kept missing it (log 1.6.0, right bud only).
                 self.reissueConnect(reason: "still connecting after 150 s")
+            }
+            // Still not in control (pending, broadcast only, or connected without the data
+            // channel): buds the iPhone connected to in the meantime may offer it.
+            if self.state == .connecting || self.state == .advertisingOnly || self.state == .noControlPath {
+                self.connectSystemPeers()
             }
             if self.state == .ready { self.refreshBattery() }
         }
@@ -373,7 +447,7 @@ final class BudsController: NSObject, ObservableObject {
         guard let p = fresh else { return }
         peripheral = p
         p.delegate = self
-        state = .connecting
+        state = pendingState
         connectIssued = Date()
         central.connect(p, options: connectOptions)
         startAlternates(except: p.identifier)
@@ -417,7 +491,7 @@ final class BudsController: NSObject, ObservableObject {
         }
         peripheral = p
         p.delegate = self
-        state = .connecting
+        state = pendingState
         connectIssued = Date()
         note("Connecting to \(tag(p))")
         central.connect(p, options: connectOptions)
@@ -495,7 +569,7 @@ extension BudsController: CBCentralManagerDelegate {
               let p = list.first(where: { $0.identifier == knownID }) ?? list.first else { return }
         peripheral = p
         p.delegate = self
-        state = .connecting
+        state = pendingState
         note("Restored link to \(tag(p)) (\(p.state == .connected ? "connected" : "pending"))")
     }
 
@@ -517,7 +591,7 @@ extension BudsController: CBCentralManagerDelegate {
             state = .unauthorized
         default:
             state = .bluetoothOff
-            peripheral = nil; rx = nil
+            peripheral = nil; rx = nil; alternates.removeAll()
         }
     }
 
@@ -526,6 +600,30 @@ extension BudsController: CBCentralManagerDelegate {
         let connectable = (a[CBAdvertisementDataIsConnectable] as? NSNumber)?.boolValue ?? false
         let advertisedModel = manufacturer.flatMap(AdvertisementDecoder.budsModel)
         let advertisedName = ((a[CBAdvertisementDataLocalNameKey] as? String) ?? p.name).flatMap { $0.isEmpty ? nil : $0 }
+        let serviceData = (a[CBAdvertisementDataServiceDataKey] as? [CBUUID: Data]) ?? [:]
+        let services = (a[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID]) ?? []
+        let offersDataPath = serviceData[Self.dataPathService] != nil || services.contains(Self.dataPathService)
+        let knownTokens: [Data] = token.map { [$0] } ?? []
+        var decoded: AdvertisedBattery?
+        if let data = manufacturer, AdvertisementDecoder.isBudsFrame(data) {
+            decoded = AdvertisementDecoder.decode(data, tokens: knownTokens)
+        }
+        let fromOurs = p.identifier == knownID || knownIDs.contains(p.identifier)
+        // The picked earbuds' own broadcast defines which battery block is theirs; before,
+        // the first Samsung buds heard nearby (possibly someone else's) could set it for good.
+        if let t = decoded?.token, t != token,
+           (token == nil && (rssi.intValue > -75 || fromOurs)) || (fromOurs && selectedAdvertisingOnly) {
+            token = t
+            UserDefaults.standard.set(t, forKey: "pinna.adv.token")
+        }
+        let sameSet = decoded?.token != nil && decoded?.token == token
+        if connectable, selectedAdvertisingOnly, state != .ready, !fromOurs,
+           !alternates.contains(where: { $0.identifier == p.identifier }),
+           sameSet || (offersDataPath && namesMatch(advertisedName) && rssi.intValue > -70) {
+            // Picked from a broadcast only: the same earbuds now accept a connection under
+            // another identity (e.g. in pairing mode, or the other earbud's LE identity).
+            tryAlternate(p, reason: sameSet ? "connectable, same earbuds' broadcast" : "connectable with the Samsung data channel")
+        }
         if trackNearby, let m = advertisedModel, !connectable || advertisedName == nil {
             // Buds that only broadcast Samsung's Easy Setup frame – not connectable or
             // without a name, typically while they play audio over Bluetooth Classic –
@@ -545,7 +643,6 @@ extension BudsController: CBCentralManagerDelegate {
             // In LE Audio each earbud is its own LE device with its own identity
             // but the same name; the other earbud advertises the Samsung data
             // path in its service data (measured: [8E49] next to [9FD1]).
-            let serviceData = (a[CBAdvertisementDataServiceDataKey] as? [CBUUID: Data]) ?? [:]
             if serviceData[Self.dataPathService] != nil, !knownIDs.contains(p.identifier),
                let ours = deviceName, name == ours {
                 note("Found the other earbud \(tag(p))")
@@ -564,17 +661,11 @@ extension BudsController: CBCentralManagerDelegate {
                 }
             }
         }
-        guard let data = manufacturer, AdvertisementDecoder.isBudsFrame(data) else { return }
-        let tokens = token.map { [$0] } ?? []
-        guard let decoded = AdvertisementDecoder.decode(data, tokens: tokens), decoded.hasBatteryValues else { return }
-        if token == nil, let t = decoded.token, rssi.intValue > -75 {
-            token = t
-            UserDefaults.standard.set(t, forKey: "pinna.adv.token")
-        }
-        guard decoded.token == nil || decoded.token == token else { return }
-        merge.set(.adv, BatteryMerge.left, decoded.a)
-        merge.set(.adv, BatteryMerge.right, decoded.b)
-        merge.set(.adv, BatteryMerge.caseRole, decoded.caseLevel)
+        guard let data = manufacturer, let frame = decoded, frame.hasBatteryValues else { return }
+        guard frame.token == nil || frame.token == token else { return }
+        merge.set(.adv, BatteryMerge.left, frame.a)
+        merge.set(.adv, BatteryMerge.right, frame.b)
+        merge.set(.adv, BatteryMerge.caseRole, frame.caseLevel)
         advUpdated = Date()
         if let id = AdvertisementDecoder.modelColorID(data), model == .unknown {
             model = BudsModel.detect(colorID: id)
@@ -586,10 +677,12 @@ extension BudsController: CBCentralManagerDelegate {
         let isAlternate = p.identifier != peripheral?.identifier && alternates.contains { $0.identifier == p.identifier }
         guard p.identifier == peripheral?.identifier || isAlternate else { return }
         if isAlternate {
-            // The other earbud answered first: use it and drop the main attempt.
-            if let old = peripheral, old.state != .connected { central.cancelPeripheralConnection(old) }
+            // The other earbud answered first: use it and drop the main attempt – also a
+            // link that is up without the data channel, which used to stay open unused.
+            if let old = peripheral { central.cancelPeripheralConnection(old) }
             alternates.removeAll { $0.identifier == p.identifier }
         }
+        selectedAdvertisingOnly = false   // this identity accepts connections
         cancelAlternates()
         peripheral = p
         p.delegate = self
@@ -633,7 +726,7 @@ extension BudsController: CBCentralManagerDelegate {
         publishBattery()
         if central.state == .poweredOn {
             // Reconnect right away; iOS completes it when the buds are back.
-            state = .connecting
+            state = pendingState
             connectIssued = Date()
             central.connect(p, options: connectOptions)
             startAlternates(except: p.identifier)
@@ -648,6 +741,7 @@ extension BudsController: CBCentralManagerDelegate {
 
 extension BudsController: CBPeripheralDelegate {
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
+        guard p.identifier == peripheral?.identifier else { return }   // a dropped attempt or old link
         let services = p.services ?? []
         if !services.contains(where: { $0.uuid == Self.dataPathService }) {
             state = .noControlPath
@@ -657,6 +751,7 @@ extension BudsController: CBPeripheralDelegate {
     }
 
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
+        guard p.identifier == peripheral?.identifier else { return }   // a dropped attempt or old link
         for c in s.characteristics ?? [] {
             switch (s.uuid, c.uuid) {
             case (Self.dataPathService, Self.dataPathRX):
@@ -683,12 +778,14 @@ extension BudsController: CBPeripheralDelegate {
     }
 
     func peripheral(_ p: CBPeripheral, didDiscoverDescriptorsFor c: CBCharacteristic, error: Error?) {
+        guard p.identifier == peripheral?.identifier else { return }   // a dropped attempt or old link
         for d in c.descriptors ?? [] where d.uuid == Self.presentation { p.readValue(for: d) }
     }
 
     /// Battery Service instances are labelled by their 2904 description:
     /// 0x010D left, 0x010E right, 0x0110 case.
     func peripheral(_ p: CBPeripheral, didUpdateValueFor d: CBDescriptor, error: Error?) {
+        guard p.identifier == peripheral?.identifier else { return }   // a dropped attempt or old link
         guard d.uuid == Self.presentation, let c = d.characteristic, let data = d.value as? Data, data.count >= 7 else { return }
         let b = [UInt8](data)
         let role = Int(b[5]) | (Int(b[6]) << 8)
@@ -698,6 +795,7 @@ extension BudsController: CBPeripheralDelegate {
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
+        guard p.identifier == peripheral?.identifier else { return }   // a dropped attempt or old link
         guard error == nil, let data = c.value else { return }
         switch c.uuid {
         case Self.batteryLevel:
@@ -722,6 +820,7 @@ extension BudsController: CBPeripheralDelegate {
     }
 
     func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
+        guard p.identifier == peripheral?.identifier else { return }   // a dropped attempt or old link
         if c.uuid == Self.volumeControlPoint {
             if let e = error {
                 // Usually a stale change counter: re-read the state and let the user retry.

@@ -72,7 +72,10 @@ struct DevicePickerView: View {
         }
     }
 
-    private var currentID: UUID? { buds.state == .ready || buds.state == .connecting ? buds.currentDeviceID : nil }
+    private var currentID: UUID? {
+        let picked: [LinkState] = [.ready, .connecting, .advertisingOnly, .noControlPath]
+        return picked.contains(buds.state) ? buds.currentDeviceID : nil
+    }
 
     private var devices: [NearbyDevice] {
         let recent = buds.nearby.filter { Date().timeIntervalSince($0.lastSeen) < 30 || $0.connectedToPhone }

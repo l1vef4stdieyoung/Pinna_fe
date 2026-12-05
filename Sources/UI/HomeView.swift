@@ -43,7 +43,7 @@ struct HomeView: View {
                 // First run: if nothing was found automatically, offer the picker.
                 guard !buds.hasKnownDevice else { return }
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
-                if buds.state != .ready && buds.state != .connecting { showPicker = true }
+                if buds.state != .ready && buds.state != .connecting && buds.state != .advertisingOnly { showPicker = true }
             }
         }
     }
@@ -143,7 +143,7 @@ private struct HeaderView: View {
         case .ready: return buds.model == .unknown ? L("Connected") : buds.model.name
         case .connecting: return L("Connecting…")
         case .searching: return L("Looking for earbuds…")
-        case .noControlPath: return L("Battery only")
+        case .noControlPath, .advertisingOnly: return L("Battery only")
         case .bluetoothOff: return L("Bluetooth is off")
         case .unauthorized: return L("No Bluetooth access")
         }
@@ -158,7 +158,7 @@ struct StatusDot: View {
         switch state {
         case .ready: return .green
         case .connecting, .searching: return .orange
-        case .noControlPath: return .yellow
+        case .noControlPath, .advertisingOnly: return .yellow
         case .bluetoothOff, .unauthorized: return .red
         }
     }
@@ -208,7 +208,7 @@ private struct ConnectionBanner: View {
         case .bluetoothOff: return L("Turn on Bluetooth")
         case .unauthorized: return L("Allow Bluetooth")
         case .noControlPath: return L("This model can't be controlled")
-        case .connecting: return L("Connecting")
+        case .connecting, .advertisingOnly: return L("Connecting")
         default: return L("Earbuds are not connected")
         }
     }
@@ -224,6 +224,9 @@ private struct ConnectionBanner: View {
         case .bluetoothOff: return L("Pinna needs Bluetooth to find your earbuds.")
         case .unauthorized: return L("Allow Bluetooth in Settings → Pinna.")
         case .noControlPath: return L("This device has no Samsung data channel. If these aren't your earbuds, choose others.")
+        case .advertisingOnly:
+            // Battery comes from their broadcast; pairing mode makes them accept a connection.
+            return L("Still not connecting? Put the earbuds in pairing mode – Pinna connects right away.")
         case .connecting: return L("One moment… If it takes long, open the case or put the earbuds in your ears.") + "\n" + L("Still not connecting? Put the earbuds in pairing mode – Pinna connects right away.")
         default: return L("Keep your earbuds near the phone (case open or in your ears) and pick them from the list. Next time Pinna connects on its own.")
         }

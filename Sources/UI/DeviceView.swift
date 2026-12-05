@@ -175,6 +175,7 @@ struct DiagnosticsView: View {
         case .connecting: return L("Connecting")
         case .searching: return L("Searching")
         case .noControlPath: return L("No control")
+        case .advertisingOnly: return L("Battery only")
         case .bluetoothOff: return L("Bluetooth off")
         case .unauthorized: return L("Not allowed")
         }
