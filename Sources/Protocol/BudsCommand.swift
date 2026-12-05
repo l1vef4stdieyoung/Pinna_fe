@@ -98,12 +98,16 @@ struct BudsCommand: Equatable {
             payload = [flag(!t.enabled)]
         case .advanced:
             payload = [flag(t.enabled)] + gestures + [flag(t.callsDoubleTap), flag(t.callsHold)]
-        case .advancedLighting:
+        case .advancedLighting, .advancedSwipe:
             // Over LE, 10-byte messages with byte 0 (master) = 0 had no effect in the 1.10.2 test, so it stays 1
             // and "off" clears pinches and swipe, like Samsung's "Media controls". Hold is always 1 there too.
+            // Buds3 FE has the same blade controls but no lights, so it stops after the swipe byte.
             let on = { (v: Bool) in flag(t.enabled && v) }
-            payload = [1, on(t.tap), on(t.doubleTap), on(t.tripleTap), 1, flag(t.callsDoubleTap), flag(t.callsHold), on(t.swipe),
-                       UInt8(max(1, min(3, t.lighting))), 0]
+            var bytes: [UInt8] = [1, on(t.tap), on(t.doubleTap), on(t.tripleTap), 1, flag(t.callsDoubleTap), flag(t.callsHold), on(t.swipe)]
+            if layout == .advancedLighting {
+                bytes += [UInt8(max(1, min(3, t.lighting))), 0]
+            }
+            payload = bytes
         }
         return .init(ID.lockTouchpad, payload, "Gestures")
     }

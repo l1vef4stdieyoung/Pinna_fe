@@ -71,6 +71,11 @@ Example: ANC on = `FD 04 00 78 01 D1 91 DD`.
 | Buds, Buds+, Buds Live, Buds Pro | `[locked]` |
 | Buds2 … Buds3 | `[on, tap, double, triple, hold, calls double, calls hold]` |
 | Buds3 Pro | the above + `[swipe, lights 1 steady / 2 solid / 3 breathing, double pinch-and-hold]` |
+| Buds3 FE | the Buds2 … Buds3 layout + `[swipe]` (same blade controls as Buds3 Pro, no lights); untested |
+
+Buds3 FE (SM-R420, colour IDs `347`/`348`) gets the same rules as Buds3 Pro
+(byte 0 and pinch-and-hold stay `1`, "off" clears pinches and swipe), since it
+has the same blade controls; whether its firmware needs them is not known.
 
 On Buds3 Pro over Bluetooth LE, 7- and 10-byte `0x90` messages starting
 with `0` had no visible effect (fw R630XXU0AZG2, 1.10.2); ones starting with

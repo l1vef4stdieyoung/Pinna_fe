@@ -43,6 +43,12 @@ enum TouchLockLayout: Equatable {
     case advanced
     /// Buds3 Pro plugin: advanced + swipe, lighting mode, double pinch-and-hold.
     case advancedLighting
+    /// Buds3 FE: the same blade controls (pinch + swipe for volume) without lights,
+    /// so advanced + swipe only.
+    case advancedSwipe
+
+    /// Blade earbuds where swiping up and down changes the volume.
+    var hasSwipe: Bool { self == .advancedLighting || self == .advancedSwipe }
 }
 
 /// Per-model capabilities. Message IDs are shared by all FD…DD models; what
@@ -119,7 +125,7 @@ struct BudsModel: Equatable, Identifiable {
         BudsModel(id: "buds3fe", name: "Galaxy Buds3 FE", modelNumbers: ["SM-R420"], names: ["Buds3 FE"],
                   colorIDs: [347, 348], legacyFrame: false, noiseModes: [.off, .anc, .ambient], ancLevels: 2, ambientLevels: 3,
                   features: [.ancLevel, .ambientLevel, .equalizer, .customEqualizer, .touchLock, .touchHold, .sidetone, .seamless, .gamingMode, .balance, .ancOneEarbud, .findMyBuds, .inEarDetection],
-                  touchLayout: .advanced, paddedAncOneEarbud: false, verified: false, symbol: "earbuds"),
+                  touchLayout: .advancedSwipe, paddedAncOneEarbud: false, verified: false, symbol: "earbuds"),
         BudsModel(id: "buds4", name: "Galaxy Buds4", modelNumbers: ["SM-R540"], names: ["Buds4"],
                   colorIDs: [355, 356], legacyFrame: false, noiseModes: [.off, .anc, .ambient, .adaptive], ancLevels: 0, ambientLevels: 3,
                   features: [.ambientLevel, .equalizer, .customEqualizer, .touchLock, .touchHold, .sidetone, .seamless, .gamingMode, .balance, .ancOneEarbud, .findMyBuds, .inEarDetection],

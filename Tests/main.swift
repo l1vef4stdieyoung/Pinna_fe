@@ -152,6 +152,13 @@ touch.enabled = false
 precondition(BudsCommand.touch(touch, layout: .advancedLighting).payload == data("01 00 00 00 01 01 01 00 01 00"))
 precondition(BudsCommand.touch(TouchSettings(), layout: .advancedLighting).payload == data("01 01 01 01 01 01 01 01 01 00"))
 precondition(BudsCommand.touch(touch, layout: .advanced).payload == data("00 01 01 01 01 01 01"))
+// Buds3 FE: blade controls like Buds3 Pro (master and hold stay 1, off clears pinches and swipe), no light bytes.
+precondition(BudsCommand.touch(touch, layout: .advancedSwipe).payload == data("01 00 00 00 01 01 01 00"))
+precondition(BudsCommand.touch(TouchSettings(), layout: .advancedSwipe).payload == data("01 01 01 01 01 01 01 01"))
+var noSwipe = TouchSettings()
+noSwipe.swipe = false
+precondition(BudsCommand.touch(noSwipe, layout: .advancedSwipe).payload == data("01 01 01 01 01 01 01 00"))
+precondition(TouchLockLayout.advancedSwipe.hasSwipe && TouchLockLayout.advancedLighting.hasSwipe && !TouchLockLayout.advanced.hasSwipe)
 precondition(BudsCommand.touch(touch, layout: .single).payload == data("01"))
 
 // Pinch-and-hold noise modes (0x79): left ANC+off, right ambient+off.
@@ -169,6 +176,14 @@ precondition(BudsModel.detect(modelNumber: "SM-R530").id == "buds3")
 precondition(BudsModel.detect(modelNumber: nil, name: "Galaxy Buds3 Pro (A1B2)").id == "buds3pro")
 precondition(BudsModel.detect(modelNumber: nil, name: "Buds3 (A1B2)").id == "buds3")
 precondition(BudsModel.detect(modelNumber: nil, name: "My Earbuds").id == "unknown")
+// Buds3 FE must not be mistaken for Buds3 (shorter name) and uses the blade layout.
+precondition(BudsModel.detect(modelNumber: "SM-R420").id == "buds3fe")
+precondition(BudsModel.detect(modelNumber: nil, name: "Galaxy Buds3 FE (A1B2)").id == "buds3fe")
+precondition(BudsModel.detect(colorID: 347).id == "buds3fe")
+precondition(BudsModel.detect(colorID: 348).id == "buds3fe")
+precondition(BudsModel.detect(modelNumber: "SM-R420").touchLayout == .advancedSwipe)
+precondition(FeatureTest.all(for: BudsModel.detect(modelNumber: "SM-R420")).contains { $0.kind == .swipe })
+precondition(!FeatureTest.all(for: BudsModel.detect(modelNumber: "SM-R420")).contains { $0.kind == .lighting })
 precondition(BudsModel.detect(colorID: 340).id == "buds3pro")
 precondition(AdvertisementDecoder.modelColorID(frame) == 340)
 precondition(Set(BudsModel.all.map(\.id)).count == BudsModel.all.count)

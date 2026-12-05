@@ -80,7 +80,7 @@ struct FeatureTest: Identifiable {
                 gesture(.doubleTap, "Double pinch", \.doubleTap)
                 gesture(.tripleTap, "Triple pinch", \.tripleTap)
                 if m.touchLayout == .advanced { gesture(.hold, "Pinch and hold", \.hold) }
-                if m.touchLayout == .advancedLighting { gesture(.swipe, "Swipe", \.swipe) }
+                if m.touchLayout.hasSwipe { gesture(.swipe, "Swipe", \.swipe) }
                 gesture(.callsDoubleTap, "Double pinch", hint: call, \.callsDoubleTap)
                 gesture(.callsHold, "Pinch and hold", hint: call, \.callsHold)
             }

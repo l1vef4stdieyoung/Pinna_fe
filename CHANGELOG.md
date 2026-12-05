@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.1
+
+- **Galaxy Buds3 FE** (SM-R420): gestures now match its blade controls – a **Swipe** (volume) switch, and gestures are turned off the way that works on Buds3 Pro over Bluetooth LE (pinch and hold stays on, like in Samsung's app). The guided test in *Device → Diagnostics* checks swipe too. Still experimental – please run *Test earbuds* and send the results.
+
 ## 1.12.0
 
 - **Russian** – the app, widgets, Shortcuts and the Bluetooth prompt. Translation from the [Pinna-Buds-FE](https://github.com/Bilazzzz/Pinna-Buds-FE) fork by Bilazzzz, thanks!
