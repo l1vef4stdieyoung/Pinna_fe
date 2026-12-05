@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.12.4
+
+- **Forget earbuds really disconnects.** Pinna used to grab the earbuds connected to the iPhone straight back and show the battery of any Samsung buds nearby, so it looked as if nothing had happened. Now it stays disconnected – *Earbuds are not connected* – until you pick earbuds again, tap *Reconnect* or restart the app.
+- Earbuds picked from their broadcast (*Battery only*) are also reached through the connection iOS keeps to them for audio. That gives real battery values and writes everything the earbuds offer an iPhone to the log (*Device → Diagnostics*), the information needed to find out whether they can be controlled from an iPhone.
+- Pairing mode is also tried from *Battery only* after such a connection.
+
 ## 1.12.3
 
 - **No more endless "Connecting…" for earbuds picked from their broadcast** (Galaxy Buds3 FE). They show *Battery only* with the battery from the broadcast, and Pinna keeps trying every other way in to the same earbuds: the connection iOS has for audio, the earbuds' other identities, and pairing mode (put the earbuds in pairing mode and Pinna connects right away).

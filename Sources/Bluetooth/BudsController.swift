@@ -146,6 +146,17 @@ final class BudsController: NSObject, ObservableObject {
     }
     /// State while a connect is pending.
     private var pendingState: LinkState { selectedAdvertisingOnly ? .advertisingOnly : .connecting }
+    /// Off after *Forget*: the app stays disconnected until earbuds are picked again
+    /// (or the app restarts). Before, it grabbed the buds connected to the iPhone
+    /// right back and showed their battery, so Forget seemed to do nothing.
+    private var autoConnect = true
+    /// Identities whose complete service list was logged (no Samsung data channel found).
+    private var inventoried: Set<UUID> = []
+    /// Forgotten and nothing picked yet.
+    var waitingForPick: Bool { !autoConnect && knownID == nil && peripheral == nil }
+    /// Picked from a broadcast, or connected without the data channel: other identities
+    /// of the same earbuds (e.g. in pairing mode) are worth a try.
+    private var lookingForControl: Bool { selectedAdvertisingOnly || state == .noControlPath }
 
     override init() {
         super.init()
@@ -204,6 +215,7 @@ final class BudsController: NSObject, ObservableObject {
     // MARK: - Connection
 
     func reconnect() {
+        autoConnect = true   // asked for explicitly, also after Forget
         if let p = peripheral, p.state != .disconnected, restartAfterCancellation == nil {
             note("Reconnecting (requested)")
             cancelForRestart(p)
@@ -227,6 +239,9 @@ final class BudsController: NSObject, ObservableObject {
         cancelAlternates()
         peripheral = nil; rx = nil; token = nil; knownID = nil; knownIDs = []; restartAfterCancellation = nil
         selectedAdvertisingOnly = false
+        autoConnect = false
+        volumeControl = nil; lowBattery = LowBatteryWatch()
+        note("Forgot the earbuds; staying disconnected until earbuds are picked")
         UserDefaults.standard.removeObject(forKey: "pinna.peripherals")
         for key in ["pinna.adv.token", "pinna.peripheral", "pinna.name", "pinna.model"] { UserDefaults.standard.removeObject(forKey: key) }
         deviceName = nil; modelNumber = nil; model = .unknown; firmware = nil; volume = nil
@@ -241,6 +256,7 @@ final class BudsController: NSObject, ObservableObject {
         guard central.state == .poweredOn,
               let p = central.retrievePeripherals(withIdentifiers: [id]).first else { return }
         let picked = nearby.first(where: { $0.id == id })
+        autoConnect = true
         if id != knownID && !knownIDs.contains(id) {
             startNewPair(keeping: id, name: picked?.name ?? p.name, model: picked?.model ?? .unknown)
         }
@@ -289,6 +305,15 @@ final class BudsController: NSObject, ObservableObject {
             guard knownIDs.contains(p.identifier) || p.identifier == knownID || namesMatch(p.name) || peers.count == 1 else { continue }
             tryAlternate(p, reason: "connected to the iPhone with the Samsung data channel")
         }
+        // Picked from a broadcast and nothing connected yet: the link iOS keeps to the same
+        // earbuds for audio gives real battery values and shows (in the log) what they offer.
+        // Not while connected without the data channel, or two such links would take turns.
+        guard state == .advertisingOnly else { return }
+        let audio = central.retrieveConnectedPeripherals(withServices: [Self.batteryService] + Self.otherBudsServices)
+        for p in audio where p.identifier != peripheral?.identifier && !alternates.contains(where: { $0.identifier == p.identifier })
+            && !peers.contains(where: { $0.identifier == p.identifier }) && namesMatch(p.name) {
+            tryAlternate(p, reason: "connected to the iPhone for audio")
+        }
     }
 
     /// Waits for `p` next to the main attempt; whichever answers first wins.
@@ -309,7 +334,7 @@ final class BudsController: NSObject, ObservableObject {
     private func namesMatch(_ name: String?) -> Bool {
         guard let name = name, !name.isEmpty else { return false }
         if let ours = deviceName, name == ours { return true }
-        return selectedAdvertisingOnly && model != .unknown && BudsModel.detect(modelNumber: nil, name: name) == model
+        return lookingForControl && model != .unknown && BudsModel.detect(modelNumber: nil, name: name) == model
     }
 
     /// Refresh the picker list with devices already connected to the iPhone.
@@ -469,6 +494,7 @@ final class BudsController: NSObject, ObservableObject {
     /// Only Samsung buds expose the data path service, so any match is a pair
     /// of buds even when the user renamed them.
     private func findConnectedBuds() {
+        guard autoConnect else { return }
         let withDataPath = central.retrieveConnectedPeripherals(withServices: [Self.dataPathService])
         let withBattery = central.retrieveConnectedPeripherals(withServices: [Self.batteryService] + Self.otherBudsServices)
             .filter { $0.identifier == knownID || BudsModel.looksLikeBuds($0.name) }
@@ -609,15 +635,18 @@ extension BudsController: CBCentralManagerDelegate {
             decoded = AdvertisementDecoder.decode(data, tokens: knownTokens)
         }
         let fromOurs = p.identifier == knownID || knownIDs.contains(p.identifier)
+        // Battery, model and the broadcast key only count once earbuds are chosen or being
+        // connected; with none (e.g. after Forget) any Samsung buds nearby would show up.
+        let chosen = knownID != nil || peripheral != nil
         // The picked earbuds' own broadcast defines which battery block is theirs; before,
         // the first Samsung buds heard nearby (possibly someone else's) could set it for good.
-        if let t = decoded?.token, t != token,
+        if chosen, let t = decoded?.token, t != token,
            (token == nil && (rssi.intValue > -75 || fromOurs)) || (fromOurs && selectedAdvertisingOnly) {
             token = t
             UserDefaults.standard.set(t, forKey: "pinna.adv.token")
         }
         let sameSet = decoded?.token != nil && decoded?.token == token
-        if connectable, selectedAdvertisingOnly, state != .ready, !fromOurs,
+        if connectable, lookingForControl, state != .ready, !fromOurs,
            !alternates.contains(where: { $0.identifier == p.identifier }),
            sameSet || (offersDataPath && namesMatch(advertisedName) && rssi.intValue > -70) {
             // Picked from a broadcast only: the same earbuds now accept a connection under
@@ -661,7 +690,7 @@ extension BudsController: CBCentralManagerDelegate {
                 }
             }
         }
-        guard let data = manufacturer, let frame = decoded, frame.hasBatteryValues else { return }
+        guard chosen, let data = manufacturer, let frame = decoded, frame.hasBatteryValues else { return }
         guard frame.token == nil || frame.token == token else { return }
         merge.set(.adv, BatteryMerge.left, frame.a)
         merge.set(.adv, BatteryMerge.right, frame.b)
@@ -698,6 +727,7 @@ extension BudsController: CBCentralManagerDelegate {
         detectModelByName()
         note("Connected to \(tag(p))")
         rx = nil; batteryRoles.removeAll(); merge.clear(.gatt)
+        inventoried.remove(p.identifier)   // log the full service list again for this link if needed
         p.discoverServices([Self.dataPathService, Self.batteryService, Self.deviceInfo, Self.volumeService])
     }
 
@@ -742,8 +772,17 @@ extension BudsController: CBCentralManagerDelegate {
 extension BudsController: CBPeripheralDelegate {
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
         guard p.identifier == peripheral?.identifier else { return }   // a dropped attempt or old link
+        if let error = error { note("Service discovery failed: \(error.localizedDescription)") }
         let services = p.services ?? []
         if !services.contains(where: { $0.uuid == Self.dataPathService }) {
+            if !inventoried.contains(p.identifier) {
+                // Look at everything once, so the log shows what these earbuds offer an
+                // iPhone – a control channel under another UUID would show up here.
+                inventoried.insert(p.identifier)
+                p.discoverServices(nil)
+                return
+            }
+            note("Services of \(tag(p)): \(services.map(\.uuid.uuidString).joined(separator: ", "))")
             state = .noControlPath
             note("No Samsung data channel on this device")
         }
@@ -752,6 +791,18 @@ extension BudsController: CBPeripheralDelegate {
 
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
         guard p.identifier == peripheral?.identifier else { return }   // a dropped attempt or old link
+        if state == .noControlPath, s.uuid.uuidString.count > 8 {
+            // Vendor (128-bit) services on buds without the known data channel: log what
+            // can be written to or listened on, for finding another way to control them.
+            let list = (s.characteristics ?? []).map { c -> String in
+                let props = c.properties
+                let named: [(Bool, String)] = [(props.contains(.write), "write"), (props.contains(.writeWithoutResponse), "writeNoResp"),
+                                               (props.contains(.notify), "notify"), (props.contains(.read), "read")]
+                let flags = named.filter { $0.0 }.map { $0.1 }.joined(separator: "/")
+                return "\(c.uuid.uuidString) [\(flags)]"
+            }
+            note("Vendor service \(s.uuid.uuidString): \(list.joined(separator: ", "))")
+        }
         for c in s.characteristics ?? [] {
             switch (s.uuid, c.uuid) {
             case (Self.dataPathService, Self.dataPathRX):
