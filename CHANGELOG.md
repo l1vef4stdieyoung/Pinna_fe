@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.12.5
+
+- Galaxy Buds3 FE: a log from 1.12.4 showed them connected to the iPhone over Bluetooth Classic only, with a non-connectable broadcast on Bluetooth LE – the same as the Buds FE. In *Battery only*, Pinna now also tries any connectable broadcast of the same model held close to the phone (pairing mode may use a different broadcast key) and logs every connectable earbud broadcast with its services, so a pairing-mode test shows whether these earbuds can be controlled from an iPhone at all.
+- More LE Audio services are checked when looking for earbuds connected to the iPhone.
+
 ## 1.12.4
 
 - **Forget earbuds really disconnects.** Pinna used to grab the earbuds connected to the iPhone straight back and show the battery of any Samsung buds nearby, so it looked as if nothing had happened. Now it stays disconnected – *Earbuds are not connected* – until you pick earbuds again, tap *Reconnect* or restart the app.

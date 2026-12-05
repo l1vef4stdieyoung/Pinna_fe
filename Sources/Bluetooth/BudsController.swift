@@ -73,7 +73,7 @@ final class BudsController: NSObject, ObservableObject {
     /// Other services earbuds may show while connected to the iPhone (Volume Control,
     /// LE Audio ASCS and Coordinated Set, Device Information, Fast Pair). Matches
     /// count only when the name looks like Buds, as watches and keyboards have some too.
-    static let otherBudsServices = ["1844", "184E", "1846", "180A", "FE2C"].map { CBUUID(string: $0) }
+    static let otherBudsServices = ["1844", "184D", "184E", "184F", "1850", "1855", "1846", "180A", "FE2C"].map { CBUUID(string: $0) }
 
     @Published private(set) var state: LinkState = .searching {
         didSet {
@@ -128,6 +128,8 @@ final class BudsController: NSObject, ObservableObject {
     private var alternates: [CBPeripheral] = []
     /// Devices already described in the log by the picker.
     private var pickerLogged: Set<UUID> = []
+    /// Connectable earbud broadcasts already described in the log.
+    private var connectableLogged: Set<UUID> = []
     /// When the current connect attempt was (re)issued.
     private var connectIssued: Date?
     /// No special options: CBConnectPeripheralOptionEnableAutoReconnect made
@@ -646,12 +648,24 @@ extension BudsController: CBCentralManagerDelegate {
             UserDefaults.standard.set(t, forKey: "pinna.adv.token")
         }
         let sameSet = decoded?.token != nil && decoded?.token == token
+        let looksLikeEarbuds = advertisedModel != nil || offersDataPath || BudsModel.looksLikeBuds(advertisedName)
+        if connectable, looksLikeEarbuds, lookingForControl || trackNearby, !connectableLogged.contains(p.identifier) {
+            // What the earbuds offer while connectable (e.g. in pairing mode) decides whether
+            // an iPhone can control them, so it goes to the log once per identity.
+            if connectableLogged.count > 200 { connectableLogged.removeAll() }
+            connectableLogged.insert(p.identifier)
+            let uuids = (services + Array(serviceData.keys)).map(\.uuidString).joined(separator: ", ")
+            note("Connectable: \(tag(p)) \(advertisedModel?.name ?? "-"), name \(advertisedName ?? "none"), services [\(uuids)], rssi \(rssi.intValue)")
+        }
+        // The same model close to the phone (the pairing-mode broadcast may carry another key).
+        let sameModelNearby = model != .unknown && advertisedModel == model && rssi.intValue > -60
         if connectable, lookingForControl, state != .ready, !fromOurs,
            !alternates.contains(where: { $0.identifier == p.identifier }),
-           sameSet || (offersDataPath && namesMatch(advertisedName) && rssi.intValue > -70) {
+           sameSet || sameModelNearby || (offersDataPath && namesMatch(advertisedName) && rssi.intValue > -70) {
             // Picked from a broadcast only: the same earbuds now accept a connection under
             // another identity (e.g. in pairing mode, or the other earbud's LE identity).
-            tryAlternate(p, reason: sameSet ? "connectable, same earbuds' broadcast" : "connectable with the Samsung data channel")
+            tryAlternate(p, reason: sameSet ? "connectable, same earbuds' broadcast"
+                         : sameModelNearby ? "connectable, same model close by" : "connectable with the Samsung data channel")
         }
         if trackNearby, let m = advertisedModel, !connectable || advertisedName == nil {
             // Buds that only broadcast Samsung's Easy Setup frame – not connectable or
