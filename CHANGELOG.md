@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.12.2
+
+- **Earbuds that only broadcast now show up in *Choose your earbuds*.** Buds playing audio to the iPhone often send just Samsung's advertisement – not connectable and without a name – and the list skipped them (seen with Galaxy Buds3 FE). The model is read from the advertisement, and buds connected to the iPhone are also found through their audio and device-info services.
+- *Device → Diagnostics → Log* lists every device the picker sees and why, so missing earbuds can be tracked down.
+
 ## 1.12.1
 
 - **Galaxy Buds3 FE** (SM-R420): gestures now match its blade controls – a **Swipe** (volume) switch, and gestures are turned off the way that works on Buds3 Pro over Bluetooth LE (pinch and hold stays on, like in Samsung's app). The guided test in *Device → Diagnostics* checks swipe too. Still experimental – please run *Test earbuds* and send the results.

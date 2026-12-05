@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Lets the user pick their buds from nearby connectable devices. Buds are
-/// shown first; renamed buds still appear in the list.
+/// Lets the user pick their buds from nearby devices: connectable ones, buds that
+/// only broadcast Samsung's advertisement, and those connected to the iPhone. Buds
+/// are shown first; renamed buds still appear in the list.
 struct DevicePickerView: View {
     @EnvironmentObject private var buds: BudsController
     @Environment(\.dismiss) private var dismiss
@@ -114,7 +115,7 @@ private struct DeviceRow: View {
 
     private var detail: String {
         if device.connectedToPhone { return L("Connected to iPhone") }
-        let model = BudsModel.detect(modelNumber: nil, name: device.name)
+        let model = device.model != .unknown ? device.model : BudsModel.detect(modelNumber: nil, name: device.name)
         return model == .unknown ? (device.likelyBuds ? L("Earbuds") : L("Nearby device")) : model.name
     }
 }

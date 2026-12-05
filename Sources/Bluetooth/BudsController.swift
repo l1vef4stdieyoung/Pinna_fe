@@ -21,7 +21,7 @@ struct BatteryLevels: Equatable {
     var isEmpty: Bool { left == nil && right == nil && caseLevel == nil }
 }
 
-/// A connectable device seen nearby, offered in the device picker.
+/// A device seen nearby or connected to the iPhone, offered in the device picker.
 struct NearbyDevice: Identifiable, Equatable {
     let id: UUID
     var name: String
@@ -29,6 +29,10 @@ struct NearbyDevice: Identifiable, Equatable {
     var lastSeen: Date
     var likelyBuds: Bool
     var connectedToPhone: Bool
+    /// Model announced in Samsung's advertisement, if any.
+    var model: BudsModel = .unknown
+    /// False while the device only broadcasts (e.g. buds playing over Bluetooth Classic).
+    var connectable = true
 }
 
 struct LogLine: Identifiable {
@@ -65,6 +69,10 @@ final class BudsController: NSObject, ObservableObject {
     static let volumeService = CBUUID(string: "1844")
     static let volumeState = CBUUID(string: "2B7D")        // [volume 0…255, mute, change counter]
     static let volumeControlPoint = CBUUID(string: "2B7E") // [opcode, change counter, (volume)]
+    /// Other services earbuds may show while connected to the iPhone (Volume Control,
+    /// LE Audio ASCS and Coordinated Set, Device Information, Fast Pair). Matches
+    /// count only when the name looks like Buds, as watches and keyboards have some too.
+    static let otherBudsServices = ["1844", "184E", "1846", "180A", "FE2C"].map { CBUUID(string: $0) }
 
     @Published private(set) var state: LinkState = .searching {
         didSet {
@@ -117,6 +125,8 @@ final class BudsController: NSObject, ObservableObject {
     private var knownIDs: Set<UUID> = Set((UserDefaults.standard.stringArray(forKey: "pinna.peripherals") ?? []).compactMap(UUID.init))
     /// Pending connects to the other known identities.
     private var alternates: [CBPeripheral] = []
+    /// Devices already described in the log by the picker.
+    private var pickerLogged: Set<UUID> = []
     /// When the current connect attempt was (re)issued.
     private var connectIssued: Date?
     /// No special options: CBConnectPeripheralOptionEnableAutoReconnect made
@@ -222,6 +232,14 @@ final class BudsController: NSObject, ObservableObject {
               let p = central.retrievePeripherals(withIdentifiers: [id]).first else { return }
         knownID = id
         UserDefaults.standard.set(id.uuidString, forKey: "pinna.peripheral")
+        if let picked = nearby.first(where: { $0.id == id }) {
+            if model == .unknown, picked.model != .unknown { model = picked.model }
+            if !picked.connectable, !picked.connectedToPhone {
+                // Not accepting connections right now: the pending connect completes
+                // as soon as it does; battery keeps coming from the advertisement.
+                note("Picked \(tag(p)) (\(picked.model.name)), advertising only – waiting for it to accept a connection")
+            }
+        }
         connect(p)
     }
 
@@ -229,9 +247,24 @@ final class BudsController: NSObject, ObservableObject {
     func refreshNearby() {
         guard central.state == .poweredOn else { return }
         startScan()
+        var listed = Set<UUID>()
         for p in central.retrieveConnectedPeripherals(withServices: [Self.dataPathService, Self.batteryService]) {
-            upsertNearby(id: p.identifier, name: p.name ?? L("Unnamed"), rssi: 0, connected: true)
+            listed.insert(p.identifier)
+            upsertNearby(id: p.identifier, name: p.name ?? L("Unnamed"), rssi: 0, connected: true, audioHint: true)
+            notePicker(p, "connected to iPhone (Samsung data path or battery service)")
         }
+        for p in central.retrieveConnectedPeripherals(withServices: Self.otherBudsServices) where !listed.contains(p.identifier) {
+            upsertNearby(id: p.identifier, name: p.name ?? L("Unnamed"), rssi: 0, connected: true)
+            notePicker(p, "connected to iPhone (audio/device info services only)")
+        }
+    }
+
+    /// Logs each device the picker sees once, so Diagnostics shows why buds are (not) listed.
+    private func notePicker(_ p: CBPeripheral, _ text: String) {
+        guard !pickerLogged.contains(p.identifier) else { return }
+        if pickerLogged.count > 200 { pickerLogged.removeAll() }   // rotating private addresses
+        pickerLogged.insert(p.identifier)
+        note("Picker: \(tag(p)) \(text)")
     }
 
     var logText: String {
@@ -363,7 +396,7 @@ final class BudsController: NSObject, ObservableObject {
     /// of buds even when the user renamed them.
     private func findConnectedBuds() {
         let withDataPath = central.retrieveConnectedPeripherals(withServices: [Self.dataPathService])
-        let withBattery = central.retrieveConnectedPeripherals(withServices: [Self.batteryService])
+        let withBattery = central.retrieveConnectedPeripherals(withServices: [Self.batteryService] + Self.otherBudsServices)
             .filter { $0.identifier == knownID || BudsModel.looksLikeBuds($0.name) }
         let candidates = withDataPath + withBattery
         if let p = candidates.first(where: { $0.identifier == knownID }) ?? candidates.first {
@@ -391,21 +424,27 @@ final class BudsController: NSObject, ObservableObject {
         startAlternates(except: p.identifier)
     }
 
-    private func upsertNearby(id: UUID, name: String, rssi: Int, connected: Bool, audioHint: Bool = false) {
-        let likely = BudsModel.looksLikeBuds(name) || id == knownID || connected || audioHint
+    /// `audioHint`: other evidence that it is Buds (Samsung data, Samsung data path or battery service).
+    private func upsertNearby(id: UUID, name: String, rssi: Int, connected: Bool, audioHint: Bool = false,
+                              model: BudsModel = .unknown, connectable: Bool = true) {
+        let likely = BudsModel.looksLikeBuds(name) || id == knownID || audioHint || model != .unknown
         if let i = nearby.firstIndex(where: { $0.id == id }) {
             // Scanning reports dozens of packets a second; publishing each one re-rendered
             // every screen and made iOS 16 lag (1.9.0). The picker only needs ~30 s recency.
             let n = nearby[i]
             if Date().timeIntervalSince(n.lastSeen) < 5, n.name == name, n.likelyBuds || !likely,
-               n.connectedToPhone || !connected { return }
+               n.connectedToPhone || !connected, n.model != .unknown || model == .unknown,
+               n.connectable || !connectable { return }
             nearby[i].name = name
             if rssi != 0 { nearby[i].rssi = rssi }
             nearby[i].lastSeen = Date()
             nearby[i].likelyBuds = nearby[i].likelyBuds || likely
             nearby[i].connectedToPhone = nearby[i].connectedToPhone || connected
+            if model != .unknown { nearby[i].model = model }
+            nearby[i].connectable = nearby[i].connectable || connectable
         } else {
-            nearby.append(NearbyDevice(id: id, name: name, rssi: rssi, lastSeen: Date(), likelyBuds: likely, connectedToPhone: connected))
+            nearby.append(NearbyDevice(id: id, name: name, rssi: rssi, lastSeen: Date(), likelyBuds: likely,
+                                       connectedToPhone: connected, model: model, connectable: connectable))
         }
         nearby.sort { ($0.likelyBuds ? 1 : 0, $0.rssi) > ($1.likelyBuds ? 1 : 0, $1.rssi) }
         if nearby.count > 40 { nearby.removeLast(nearby.count - 40) }
@@ -485,11 +524,24 @@ extension BudsController: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, didDiscover p: CBPeripheral, advertisementData a: [String: Any], rssi: NSNumber) {
         let manufacturer = a[CBAdvertisementDataManufacturerDataKey] as? Data
         let connectable = (a[CBAdvertisementDataIsConnectable] as? NSNumber)?.boolValue ?? false
-        if connectable, let name = (a[CBAdvertisementDataLocalNameKey] as? String) ?? p.name, !name.isEmpty {
+        let advertisedModel = manufacturer.flatMap(AdvertisementDecoder.budsModel)
+        let advertisedName = ((a[CBAdvertisementDataLocalNameKey] as? String) ?? p.name).flatMap { $0.isEmpty ? nil : $0 }
+        if trackNearby, let m = advertisedModel, !connectable || advertisedName == nil {
+            // Buds that only broadcast Samsung's Easy Setup frame – not connectable or
+            // without a name, typically while they play audio over Bluetooth Classic –
+            // were missing from the picker (Buds3 FE). The frame names the model.
+            upsertNearby(id: p.identifier, name: advertisedName ?? m.name, rssi: rssi.intValue, connected: false,
+                         audioHint: true, model: m, connectable: connectable)
+            notePicker(p, "advertises \(m.name), connectable \(connectable), name \(advertisedName ?? "none")")
+        }
+        if connectable, let name = advertisedName {
             // Renamed buds still advertise Samsung (0x0075) or Swift Pair (0x0006, 03) data.
             let m = [UInt8](manufacturer ?? Data())
             let hint = m.count >= 3 && ((m[0] == 0x75 && m[1] == 0x00) || (m[0] == 0x06 && m[1] == 0x00 && m[2] == 0x03))
-            if trackNearby { upsertNearby(id: p.identifier, name: name, rssi: rssi.intValue, connected: false, audioHint: hint) }
+            if trackNearby {
+                upsertNearby(id: p.identifier, name: name, rssi: rssi.intValue, connected: false, audioHint: hint,
+                             model: advertisedModel ?? .unknown)
+            }
             // In LE Audio each earbud is its own LE device with its own identity
             // but the same name; the other earbud advertises the Samsung data
             // path in its service data (measured: [8E49] next to [9FD1]).

@@ -68,6 +68,19 @@ enum AdvertisementDecoder {
         return (Int(b[14]) << 8) | Int(b[15])
     }
 
+    /// Which Galaxy Buds a Samsung advertisement announces: nil when it is not
+    /// from Buds, `.unknown` for Buds of a model Pinna doesn't know. Besides the
+    /// exact Easy Setup header measured on Buds3 Pro, any Samsung Easy Setup
+    /// frame (`75 00 42 …`) whose model+colour id belongs to known Buds counts,
+    /// since other models (e.g. Buds3 FE) may differ in the header bytes.
+    static func budsModel(_ data: Data) -> BudsModel? {
+        if let id = modelColorID(data) { return BudsModel.detect(colorID: id) }
+        let b = [UInt8](data)
+        guard b.count >= 16, Array(b[0..<2]) == companyID, b[2] == easySetupPrefix[0] else { return nil }
+        let m = BudsModel.detect(colorID: (Int(b[14]) << 8) | Int(b[15]))
+        return m == .unknown ? nil : m
+    }
+
     static func isBudsFrame(_ data: Data) -> Bool {
         let b = [UInt8](data)
         guard b.count >= 2 + easySetupPrefix.count + 1 else { return false }

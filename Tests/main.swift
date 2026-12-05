@@ -186,6 +186,14 @@ precondition(FeatureTest.all(for: BudsModel.detect(modelNumber: "SM-R420")).cont
 precondition(!FeatureTest.all(for: BudsModel.detect(modelNumber: "SM-R420")).contains { $0.kind == .lighting })
 precondition(BudsModel.detect(colorID: 340).id == "buds3pro")
 precondition(AdvertisementDecoder.modelColorID(frame) == 340)
+// Picker: Samsung advertisements name the Buds model, even with another Easy Setup header (Buds3 FE).
+precondition(AdvertisementDecoder.budsModel(frame)?.id == "buds3pro")
+let fe = data("75 00 42 09 81 02 14 15 03 22 01 00 00 00 01 5B 00 00")
+precondition(AdvertisementDecoder.budsModel(fe)?.id == "buds3fe")
+precondition(AdvertisementDecoder.budsModel(data("75 00 42 09 81 02 14 15 03 22 01 00 00 00 7F 7F 00 00")) == nil)  // unknown id
+precondition(AdvertisementDecoder.budsModel(data("75 00 01 09 81 02 14 15 03 22 01 00 00 00 01 5B 00 00")) == nil)  // not Easy Setup
+precondition(AdvertisementDecoder.budsModel(data("4C 00 42 09 81 02 14 15 03 22 01 00 00 00 01 5B 00 00")) == nil)  // not Samsung
+precondition(AdvertisementDecoder.budsModel(data("75 00 42")) == nil)
 precondition(Set(BudsModel.all.map(\.id)).count == BudsModel.all.count)
 for m in BudsModel.all { precondition(m.noiseModes.first == .off) }
 
