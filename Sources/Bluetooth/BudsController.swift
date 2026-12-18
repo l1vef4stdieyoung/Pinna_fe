@@ -78,7 +78,7 @@ final class BudsController: NSObject, ObservableObject {
     @Published private(set) var state: LinkState = .searching {
         didSet {
             guard state != oldValue else { return }
-            WidgetSync.shared.update { $0.connected = state == .ready }
+            WidgetSync.shared.update { $0.connected = state == .ready || state == .advertisingOnly }
             syncLiveActivity()
         }
     }
