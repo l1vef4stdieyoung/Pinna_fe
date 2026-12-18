@@ -126,6 +126,7 @@ final class BudsController: NSObject, ObservableObject {
     private var knownIDs: Set<UUID> = Set((UserDefaults.standard.stringArray(forKey: "pinna.peripherals") ?? []).compactMap(UUID.init))
     /// Pending connects to the other known identities.
     private var alternates: [CBPeripheral] = []
+    private var alternateRetryNotBefore: [UUID: Date] = [:]
     /// Devices already described in the log by the picker.
     private var pickerLogged: Set<UUID> = []
     /// Connectable earbud broadcasts already described in the log.
@@ -280,6 +281,7 @@ final class BudsController: NSObject, ObservableObject {
     /// battery, broadcast key, model and identities don't mix with the new earbuds.
     private func startNewPair(keeping id: UUID, name: String?, model newModel: BudsModel) {
         cancelAlternates()
+        alternateRetryNotBefore.removeAll()
         // An attempt already running to the picked device (found automatically) is kept.
         if let old = peripheral, old.identifier != id {
             central.cancelPeripheralConnection(old)
@@ -320,11 +322,18 @@ final class BudsController: NSObject, ObservableObject {
 
     /// Waits for `p` next to the main attempt; whichever answers first wins.
     private func tryAlternate(_ p: CBPeripheral, reason: String) {
+        let now = Date()
+        guard !alternates.contains(where: { $0.identifier == p.identifier }),
+              now >= (alternateRetryNotBefore[p.identifier] ?? .distantPast) else { return }
         if alternates.count >= 6 {
             // Rotating private addresses: keep only the newest few attempts.
             let oldest = alternates.removeFirst()
             if oldest.state != .connected { central.cancelPeripheralConnection(oldest) }
         }
+        for id in Array(alternateRetryNotBefore.keys) where alternateRetryNotBefore[id].map({ $0 <= now }) == true {
+            alternateRetryNotBefore.removeValue(forKey: id)
+        }
+        alternateRetryNotBefore[p.identifier] = now.addingTimeInterval(3)
         p.delegate = self
         alternates.append(p)
         central.connect(p, options: connectOptions)
@@ -696,11 +705,7 @@ extension BudsController: CBCentralManagerDelegate {
                     connect(p)
                 } else if state != .ready, p.identifier != peripheral?.identifier,
                           !alternates.contains(where: { $0.identifier == p.identifier }) {
-                    // It is advertising right now: wait for it next to the main attempt.
-                    p.delegate = self
-                    alternates.append(p)
-                    central.connect(p, options: connectOptions)
-                    note("Also waiting for \(tag(p))")
+                    tryAlternate(p, reason: "known earbud identity advertising")
                 }
             }
         }
@@ -724,6 +729,7 @@ extension BudsController: CBCentralManagerDelegate {
             // link that is up without the data channel, which used to stay open unused.
             if let old = peripheral { central.cancelPeripheralConnection(old) }
             alternates.removeAll { $0.identifier == p.identifier }
+            alternateRetryNotBefore.removeValue(forKey: p.identifier)
         }
         selectedAdvertisingOnly = false   // this identity accepts connections
         cancelAlternates()
@@ -754,6 +760,12 @@ extension BudsController: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
+        if let index = alternates.firstIndex(where: { $0.identifier == p.identifier }) {
+            alternates.remove(at: index)
+            alternateRetryNotBefore[p.identifier] = Date().addingTimeInterval(3)
+            note("Alternate connection failed: \(tag(p))\(error.map { ": \($0.localizedDescription)" } ?? "")")
+            return
+        }
         guard p.identifier == peripheral?.identifier else { return }
         note("Connection failed: \(error?.localizedDescription ?? "-")")
         retryNotBefore = Date().addingTimeInterval(3)
@@ -762,6 +774,13 @@ extension BudsController: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
+        if p.identifier != peripheral?.identifier,
+           let index = alternates.firstIndex(where: { $0.identifier == p.identifier }) {
+            alternates.remove(at: index)
+            alternateRetryNotBefore[p.identifier] = Date().addingTimeInterval(3)
+            note("Alternate disconnected: \(tag(p))\(error.map { ": \($0.localizedDescription)" } ?? "")")
+            return
+        }
         guard p.identifier == peripheral?.identifier else { return }
         // A restart we asked for falls through to the reconnect below.
         if restartAfterCancellation == p.identifier { restartAfterCancellation = nil }
