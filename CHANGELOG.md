@@ -1,167 +1,283 @@
 # Changelog
 
+Notable changes to Pinna are documented here. Entries are grouped by type:
+**Added**, **Changed**, **Fixed** and **Removed**.
+
+## 1.12.5.3
+
+### Fixed
+
+- Failed connection attempts for battery-only picks no longer switch the app to *Earbuds are not connected*. Pinna remains in battery-only mode and keeps searching for a separate control connection.
+- The connection banner and settings warning now distinguish available battery broadcasts from an unavailable control connection.
+
+## 1.12.5.2
+
+### Fixed
+
+- Failed connections to alternate Galaxy Buds identities are now retried after a short cooldown instead of being left pending indefinitely.
+
+## 1.12.5.1
+
+### Fixed
+
+- Battery-only connections are now reported as connected to widgets, so broadcast battery levels can be displayed.
+
 ## 1.12.5
 
-- Galaxy Buds3 FE: a log from 1.12.4 showed them connected to the iPhone over Bluetooth Classic only, with a non-connectable broadcast on Bluetooth LE – the same as the Buds FE. In *Battery only*, Pinna now also tries any connectable broadcast of the same model held close to the phone (pairing mode may use a different broadcast key) and logs every connectable earbud broadcast with its services, so a pairing-mode test shows whether these earbuds can be controlled from an iPhone at all.
+### Changed
+
 - More LE Audio services are checked when looking for earbuds connected to the iPhone.
+- In *Battery only*, Pinna now tries connectable broadcasts of the same model nearby. This helps find Galaxy Buds3 FE in pairing mode, where the broadcast key may differ.
+
+### Added
+
+- Connectable earbud broadcasts and their services are logged to help determine whether pairing-mode earbuds can be controlled from an iPhone.
 
 ## 1.12.4
 
-- **Forget earbuds really disconnects.** Pinna used to grab the earbuds connected to the iPhone straight back and show the battery of any Samsung buds nearby, so it looked as if nothing had happened. Now it stays disconnected – *Earbuds are not connected* – until you pick earbuds again, tap *Reconnect* or restart the app.
-- Earbuds picked from their broadcast (*Battery only*) are also reached through the connection iOS keeps to them for audio. That gives real battery values and writes everything the earbuds offer an iPhone to the log (*Device → Diagnostics*), the information needed to find out whether they can be controlled from an iPhone.
-- Pairing mode is also tried from *Battery only* after such a connection.
+### Fixed
+
+- *Forget earbuds* now stays disconnected instead of immediately reconnecting to earbuds already connected to the iPhone.
+
+### Added
+
+- *Battery only* earbuds are also checked through the iPhone's audio connection. Their available services are written to *Device → Diagnostics*.
+- Pairing-mode connections are tried after an audio connection is found.
 
 ## 1.12.3
 
-- **No more endless "Connecting…" for earbuds picked from their broadcast** (Galaxy Buds3 FE). They show *Battery only* with the battery from the broadcast, and Pinna keeps trying every other way in to the same earbuds: the connection iOS has for audio, the earbuds' other identities, and pairing mode (put the earbuds in pairing mode and Pinna connects right away).
-- Picking **another pair** now starts clean: battery, broadcast key, model, saved identities and battery history of the previous pair are dropped. Before, the battery shown could still come from the old pair – or from other Samsung buds that happened to be nearby.
-- *Battery only* (connected without Samsung's data channel) is no longer a dead end: Pinna keeps looking for a connection that has it.
-- Late replies from a dropped connection attempt are ignored. They could make Pinna use the control channel of one connection while writing to another, so settings failed to send.
-- A connection that came up without the data channel is closed when a better one wins, instead of staying open unused.
+### Fixed
+
+- Picking a different pair now clears the previous pair's battery, broadcast key, model, saved identities and battery history.
+- Late replies from discarded connection attempts can no longer make Pinna use the wrong control connection.
+- Connections without Samsung's data channel are closed when a better connection succeeds.
+
+### Changed
+
+- Earbuds picked from their broadcast no longer stay indefinitely at *Connecting…*. Pinna shows *Battery only* and continues looking for a control connection through the iPhone's audio link, other earbud identities and pairing mode.
+- *Battery only* connections without Samsung's data channel continue looking for a control connection instead of becoming a dead end.
 
 ## 1.12.2
 
-- **Earbuds that only broadcast now show up in *Choose your earbuds*.** Buds playing audio to the iPhone often send just Samsung's advertisement – not connectable and without a name – and the list skipped them (seen with Galaxy Buds3 FE). The model is read from the advertisement, and buds connected to the iPhone are also found through their audio and device-info services.
-- *Device → Diagnostics → Log* lists every device the picker sees and why, so missing earbuds can be tracked down.
+### Added
+
+- Earbuds that only broadcast now appear in *Choose your earbuds*. Samsung's advertisement identifies the model, and earbuds connected to the iPhone can also be found through their audio and device-info services.
+- *Device → Diagnostics → Log* lists devices seen by the picker and why they were included.
 
 ## 1.12.1
 
-- **Galaxy Buds3 FE** (SM-R420): gestures now match its blade controls – a **Swipe** (volume) switch, and gestures are turned off the way that works on Buds3 Pro over Bluetooth LE (pinch and hold stays on, like in Samsung's app). The guided test in *Device → Diagnostics* checks swipe too. Still experimental – please run *Test earbuds* and send the results.
+### Added
+
+- Galaxy Buds3 FE (SM-R420) gesture support for blade controls, including a **Swipe** volume switch. The guided test under *Device → Diagnostics* now checks swipe.
 
 ## 1.12.0
 
-- **Russian** – the app, widgets, Shortcuts and the Bluetooth prompt. Translation from the [Pinna-Buds-FE](https://github.com/Bilazzzz/Pinna-Buds-FE) fork by Bilazzzz, thanks!
-- *Reconnect* and the automatic retry wait until iOS has really dropped the old connection before connecting again, so a late disconnect can no longer cancel the new attempt (idea from the same fork).
+### Added
+
+- Russian translation for the app, widgets, Shortcuts and Bluetooth prompt, contributed from the [Pinna-Buds-FE](https://github.com/Bilazzzz/Pinna-Buds-FE) fork.
+
+### Fixed
+
+- Reconnect and automatic retry now wait until iOS has dropped the previous connection, preventing a late disconnect from cancelling the new attempt.
 
 ## 1.11.0
 
-- **Test earbuds** under *Device → Diagnostics*: try every feature of your model, mark what works and send the results to GitHub. Models confirmed this way can be marked as verified.
-- Earbuds that don't report a model number (e.g. Galaxy Buds Core) are recognised by their name, so all their settings show up.
+### Added
+
+- **Test earbuds** under *Device → Diagnostics* to test model features, mark results and submit them to GitHub. Models confirmed this way can be marked as verified.
+
+### Changed
+
+- Earbuds without a model number, such as Galaxy Buds Core, are now recognized by name so their settings are available.
 
 ## 1.10.3
 
-- **Gestures can be turned off again on Buds3 Pro.** The earbuds ignored every gesture message once *Gestures on* had been switched off – which also broke the swipe switch. Pinna now turns off pinch, double and triple pinch and swipe instead, like Samsung's *Media controls*. Pinch and hold stays on (it can't be switched off from an iPhone), so its switch is gone on Buds3 Pro.
-- The temporary *Gesture test* is removed. Thanks for testing!
+### Fixed
+
+- Gesture controls can be turned off again on Galaxy Buds3 Pro. Pinna now disables pinch, double pinch, triple pinch and swipe the way Samsung's *Media controls* does.
+
+### Removed
+
+- The temporary *Gesture test*.
 
 ## 1.10.2
 
-- Buds3 Pro: the *Gesture test* in *Device → Diagnostics* adds the handshake Samsung's app sends first (0x88), the official *Media controls* off message, the newer 12-byte layout and turning pinch-and-hold off (0x92).
+### Changed
+
+- The Galaxy Buds3 Pro *Gesture test* now sends Samsung's initial handshake, the official *Media controls* off message, the newer 12-byte layout and the pinch-and-hold setting.
 
 ## 1.10.1
 
-- Buds3 Pro: a temporary *Gesture test* in *Device → Diagnostics* to find which message turns gestures off – the *Gestures on* switch stopped working on these earbuds.
+### Added
+
+- A temporary Galaxy Buds3 Pro *Gesture test* under *Device → Diagnostics* to investigate the broken *Gestures on* switch.
 
 ## 1.10.0
 
-- **Battery history**: tap the Battery card for a chart of the left and right earbud and the case over the last 24 hours or 7 days.
-- **Time left**: the Battery card shows about how long the earbuds will last, e.g. "≈ 3 h 40 min left". The estimate learns from how fast your earbuds drained recently, so it follows how you use them (with or without noise cancelling).
-- The history screen also shows each earbud's drain per hour and how long a full charge lasts.
-- The history stays on your iPhone for 14 days. *Clear history* deletes it, and so does *Forget earbuds*.
+### Added
+
+- Battery history charts for the left earbud, right earbud and case, covering the last 24 hours or 7 days.
+- Battery time-left estimates based on recent drain, plus per-earbud drain rates and full-charge estimates.
+
+### Changed
+
+- Battery history is stored on the iPhone for 14 days and is cleared by *Clear history* or *Forget earbuds*.
 
 ## 1.9.4
 
-- Fixes the layout broken in 1.9.3: content reached past the edges of the screen on every iPhone, because the larger background glow stretched the screens. The background no longer affects the layout at all.
+### Fixed
+
+- Fixed layouts extending beyond iPhone screen edges after the background glow change in 1.9.3.
 
 ## 1.9.3
 
-- More speed-ups, mainly for older iPhones:
-  - Nearby Bluetooth devices are tracked only while the device picker is open; before, every device around (dozens in a city) kept redrawing all screens.
-  - The background glow is drawn with gradients instead of a large blur – same look, a fraction of the work.
-  - On iOS 16 the cards are solid instead of frosted glass and have no shadow, so scrolling stays smooth on iPhone 8 and X. iOS 17 and later look the same as before.
+### Changed
+
+- Nearby Bluetooth devices are tracked only while the device picker is open, reducing unnecessary screen updates.
+- The animated background glow uses gradients instead of a large blur.
+- On iOS 16, cards use a solid style without shadows to improve scrolling performance.
 
 ## 1.9.2
 
-- Fixes constant lag on older iPhones (iOS 16, e.g. iPhone X): the softly moving background made every frosted card redraw its blur 60 times a second. On iOS 16, and everywhere when *Reduce Motion* is on, the background and the status dot now stay still.
+### Fixed
+
+- Fixed lag on older iPhones by keeping the animated background and status dot still on iOS 16 and when Reduce Motion is enabled.
 
 ## 1.9.1
 
-- Smoother app, especially on older iPhones with iOS 16: Bluetooth broadcasts (dozens a second) no longer redraw the whole screen each time – only real changes do.
+### Fixed
+
+- Bluetooth advertisements no longer redraw the entire app for every packet; only meaningful changes update the screen.
 
 ## 1.9.0
 
-- **Battery on the Lock Screen as a Live Activity** (iOS 16.2+): left, right and case on the Lock Screen and in the Dynamic Island, updated on every change even with the app closed – widgets only get refreshed by iOS about every 30 minutes. Turn it on under *More features → Battery*. iOS ends it after 8 hours; opening Pinna starts it again.
-- **Low battery alert**: a notification when an earbud is at 15 % or less, once per charge. Also under *More features → Battery*.
-- Widgets show how long ago the battery last changed.
-- *Diagnostics → Report on GitHub* opens a new issue with the log filled in, so you can check it before sending.
+### Added
+
+- Battery Live Activity on the Lock Screen and Dynamic Island (iOS 16.2+), with left, right and case levels.
+- Optional low-battery notifications when either earbud reaches 15% or less.
+- Battery widgets show how long ago the battery last changed.
+- *Diagnostics → Report on GitHub* opens an issue with the diagnostics log filled in for review.
 
 ## 1.8.3
 
-- Case battery updates when you open the case: an earbud out of the case keeps reporting the case level it saw last, which used to override the fresh value broadcast from inside the open case. Pinna now uses whichever value changed most recently, for the case and both earbuds.
+### Fixed
+
+- Case battery now uses the most recently changed value, so a fresh case reading is not overwritten by an older value reported by an earbud.
 
 ## 1.8.2
 
-- Battery no longer gets stuck: the earbuds don't always report changes on their own, so Pinna now reads the battery when you open it and every few seconds while it is open, and widgets follow. The diagnostics log shows each battery change.
+### Fixed
+
+- Battery levels no longer get stuck when earbuds fail to report changes. Pinna rereads battery on launch and periodically while open, and widgets follow the refreshed values.
 
 ## 1.8.1
 
-- The small round **Battery** widget on the Lock Screen now shows both earbuds, left and right, instead of only the lower one. The L/R letters follow your phone's language in all widgets (e.g. Ľ/P in Slovak, G/D in French).
+### Fixed
+
+- The small round Lock Screen battery widget now shows both earbuds instead of only the lower one.
+
+### Changed
+
+- Left/right labels in widgets now follow the phone's language.
 
 ## 1.8.0
 
-- **Editable Home screen.** Tap **Edit Home** at the bottom of the Home screen to reorder the cards, hide the ones you don't use and add others. New optional card: **Equalizer** with the presets one tap away. The settings menu always stays so the other screens remain reachable; **Reset** brings back the default layout.
+### Added
+
+- Editable Home screen cards: reorder, hide or add cards, including an Equalizer card with one-tap presets. **Reset** restores the default layout.
 
 ## 1.7.2
 
-- The left earbud announces itself only now and then. While not connected, Pinna now keeps listening for it in the background too (LE Audio announcement `184E`), so it learns and connects to it even when the app isn't open. Listening stops as soon as the earbuds are connected. (1.7.1 was published without this change by mistake.)
+### Fixed
+
+- The app now listens for the left earbud's occasional LE Audio announcement in the background and can learn and connect to it. (1.7.1 was published without this fix.)
 
 ## 1.7.0
 
-- **Connects with only the left earbud.** In LE Audio each earbud is a separate Bluetooth LE device: the right one was the identity Pinna knew, the left one has its own (found with a debug build – same name, Samsung data path in its broadcast). Pinna now recognises the other earbud when it advertises, remembers it and waits for both at once, so either earbud alone can connect. The first time, give the left earbud a minute or two to show up.
+### Added
+
+- Support for connecting with only the left earbud. Pinna recognizes and remembers its separate Bluetooth LE identity and waits for either earbud to connect.
 
 ## 1.6.1
 
-- Connecting with a single earbud: a pending connection is no longer cancelled and restarted every 30 seconds – a single earbud answers rarely and the restarts kept missing it. The attempt now runs uninterrupted and is renewed only after 150 seconds (or when Bluetooth or the earbuds' connection to the phone changes).
-- If the left and right earbud turn out to have separate Bluetooth identities, Pinna remembers each one that ever connected and waits for all of them at once, using whichever answers first.
-- The diagnostics log shows a short device ID with every connect and disconnect (e.g. `Sluchovody [9FD1]`).
+### Fixed
+
+- Single-earbud connections are no longer cancelled and restarted every 30 seconds; attempts now run for up to 150 seconds before renewal.
+
+### Added
+
+- Pinna remembers each earbud identity that connects and waits for all known identities.
+- Diagnostics logs include a short device ID for each connection and disconnection.
 
 ## 1.6.0
 
-- **Widgets**: Battery (Home Screen and Lock Screen – circular, rectangular and inline), Noise control (small and medium, with mode buttons on iOS 17+) and Battery & noise control (medium and large).
-- **Control Center controls (iOS 18)**: a Noise cancelling toggle that shows the current state, plus Ambient, Off and Adaptive buttons – with their own icons, no Shortcuts needed.
-- All of it is optional: add only what you want. Widget buttons and controls run in the app, which keeps the Bluetooth link in the background.
-- Note for free Apple IDs: the widget extension uses one more App ID when sideloading.
+### Added
+
+- Home Screen and Lock Screen widgets for battery, noise control and combined battery/noise control.
+- iOS 18 Control Center controls for noise cancelling, Ambient, Off and Adaptive.
+- Widgets and controls are optional and can be added individually.
+
+### Changed
+
+- The widget extension uses one additional App ID when sideloading with a free Apple ID.
 
 ## 1.5.0
 
-- Control noise cancelling without opening the app: new actions "Toggle noise cancelling" (ANC ↔ Ambient) and "Set noise control" for Control Center (iOS 18: edit Control Center → Add a Control → Shortcuts), the Action button, Siri and the Shortcuts app. They use the same Bluetooth link as the app, which stays connected in the background since 1.4.0.
-- *More features* explains how to add them.
+### Added
+
+- **Toggle noise cancelling** and **Set noise control** actions for Control Center, Action button, Siri and Shortcuts.
+- *More features* explains how to add and use these actions.
 
 ## 1.4.0
 
-- Faster start: Pinna now keeps the Bluetooth link to your earbuds while it is closed (background Bluetooth with state restoration), so the controls are usually ready the moment you open it. If iOS ends the app in the background, it relaunches it with the existing link. Nothing else runs in the background.
+### Changed
+
+- Pinna keeps the Bluetooth link active in the background using state restoration, so controls are ready sooner after opening the app.
 
 ## 1.3.0
 
-- Custom equalizer: a 7th preset "Custom" with nine bands (63 Hz – 16 kHz, −10 … +10) and a reset button, sent exactly like Samsung's app does (curve first, then the custom preset). Available on Galaxy Buds3, Buds3 Pro, Buds3 FE, Buds4 and Buds4 Pro.
+### Added
+
+- Custom equalizer with nine adjustable bands (63 Hz–16 kHz, −10 to +10) and a reset button. Available on Galaxy Buds3, Buds3 Pro, Buds3 FE, Buds4 and Buds4 Pro.
 
 ## 1.2.0
 
-- Choose which noise modes pinch-and-hold switches between, separately for each earbud (e.g. left: ANC ↔ Off, right: Ambient ↔ Off), like "Switch noise controls" in Samsung's app. Shown under *Gestures & lights → Pinch and hold actions* when an earbud is set to Noise control; at least two modes stay selected.
+### Added
+
+- Separate pinch-and-hold noise-mode choices for each earbud, with at least two modes kept selected.
 
 ## 1.1.0
 
-- Runs on **iOS 16** too. On iOS 17 and later everything looks and animates exactly as before; on iOS 16 the animations use the closest older equivalent, and the frosted-material design is used as on iOS 17–18.
+### Added
+
+- Support for iOS 16, including compatible animations and the frosted-material design.
 
 ## 1.0.3
 
-- Fixes connections being dropped right after they succeeded (1.0.1–1.0.2): iOS reports the app's own link as "earbuds connected", which made the app cancel and restart it; a retry on every broadcast also cancelled attempts that were about to succeed. The app now never cancels a link that is up, uses the connection notice only when nothing is pending, and renews only an attempt stuck for 30 seconds.
+### Fixed
+
+- Fixed connections being dropped after they succeeded. Pinna no longer cancels an active link or retries on every broadcast, and renews only attempts stuck for 30 seconds.
 
 ## 1.0.2
 
-- Fixes 1.0.1 not connecting at all: the iOS auto-reconnect option made every connection attempt to Galaxy Buds3 Pro fail, and the app retried in a tight loop. The option is gone and a failed attempt now waits 3 seconds before the next one. Reconnecting after Bluetooth is toggled or the case is reopened is kept.
+### Fixed
+
+- Fixed connections failing in 1.0.1 because the iOS auto-reconnect option was rejected by Galaxy Buds Pro. Failed attempts now wait three seconds before retrying.
 
 ## 1.0.1
 
-- Reconnects after Bluetooth is turned off and on or the case is closed and reopened: Pinna now notices when the earbuds reconnect to the phone and brings its own link back up, lets iOS re-establish the link automatically, and renews a connection attempt that hangs for more than 20 seconds.
-- If the earbuds still don't connect, the app suggests pairing mode.
+### Added
+
+- Reconnection after Bluetooth is toggled or the case is reopened, including when iOS restores the link automatically.
+- A pairing-mode suggestion when earbuds cannot connect.
 
 ## 1.0.0
 
-First release of Pinna.
+### Added
 
-- Control Samsung Galaxy Buds from iPhone over the Bluetooth LE data channel: noise control (off, ANC, ambient, adaptive), ANC strength and ambient volume, equalizer, balance, ambient sound during calls, game mode, gestures and lights, touch-and-hold actions, voice detect, ANC with one earbud, in-ear detection, seamless switching, neck stretch reminder and Find My Earbuds.
-- Live battery for both earbuds and the case; live earbud volume with −/+, slider and mute.
-- Automatic connection and a device picker that also lists renamed earbuds.
-- Profiles for 13 Galaxy Buds models; verified on Galaxy Buds3 Pro, the rest experimental.
+- First release: control Samsung Galaxy Buds from iPhone over Bluetooth LE, including noise control, equalizer, balance, gestures, voice detect and Find My Earbuds.
+- Live battery for both earbuds and the case, plus live volume controls.
+- Automatic connection and a device picker that supports renamed earbuds.
+- Profiles for 13 Galaxy Buds models; verified on Galaxy Buds3 Pro, with other models experimental.
 - Liquid Glass interface on iOS 26 with a material fallback on iOS 17–18.
 - 11 languages.
