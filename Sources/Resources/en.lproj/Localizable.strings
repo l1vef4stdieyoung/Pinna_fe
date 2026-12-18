@@ -71,6 +71,7 @@
 "Connecting…" = "Connecting…";
 "Looking for earbuds…" = "Looking for earbuds…";
 "Battery only" = "Battery only";
+"Battery is available, but controls aren't connected – changes won't be sent." = "Battery is available, but controls aren't connected – changes won't be sent.";
 "Bluetooth is off" = "Bluetooth is off";
 "No Bluetooth access" = "No Bluetooth access";
 "Settings" = "Settings";

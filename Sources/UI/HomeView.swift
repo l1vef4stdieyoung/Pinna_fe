@@ -208,7 +208,8 @@ private struct ConnectionBanner: View {
         case .bluetoothOff: return L("Turn on Bluetooth")
         case .unauthorized: return L("Allow Bluetooth")
         case .noControlPath: return L("This model can't be controlled")
-        case .connecting, .advertisingOnly: return L("Connecting")
+        case .connecting: return L("Connecting")
+        case .advertisingOnly: return L("Battery only")
         default: return L("Earbuds are not connected")
         }
     }

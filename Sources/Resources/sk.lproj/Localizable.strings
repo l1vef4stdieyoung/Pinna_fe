@@ -71,6 +71,7 @@
 "Connecting…" = "Pripájam…";
 "Looking for earbuds…" = "Hľadám slúchadlá…";
 "Battery only" = "Iba batérie";
+"Battery is available, but controls aren't connected – changes won't be sent." = "Stav batérie je dostupný, ale ovládanie nie je pripojené – zmeny sa neodošlú.";
 "Bluetooth is off" = "Bluetooth je vypnutý";
 "No Bluetooth access" = "Bez prístupu k Bluetooth";
 "Settings" = "Nastavenia";

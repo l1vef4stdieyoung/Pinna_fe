@@ -71,6 +71,7 @@
 "Connecting…" = "Conectando…";
 "Looking for earbuds…" = "Buscando auriculares…";
 "Battery only" = "Solo batería";
+"Battery is available, but controls aren't connected – changes won't be sent." = "La batería está disponible, pero los controles no están conectados; no se enviarán los cambios.";
 "Bluetooth is off" = "El Bluetooth está desactivado";
 "No Bluetooth access" = "Sin acceso a Bluetooth";
 "Settings" = "Ajustes";

@@ -770,7 +770,12 @@ extension BudsController: CBCentralManagerDelegate {
         note("Connection failed: \(error?.localizedDescription ?? "-")")
         retryNotBefore = Date().addingTimeInterval(3)
         peripheral = nil
-        state = .searching
+        if selectedAdvertisingOnly {
+            note("Still receiving battery broadcasts; continuing to look for a control connection")
+            state = .advertisingOnly
+        } else {
+            state = .searching
+        }
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {

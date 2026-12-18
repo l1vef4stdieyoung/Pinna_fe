@@ -71,6 +71,7 @@
 "Connecting…" = "Подключение…";
 "Looking for earbuds…" = "Поиск наушников…";
 "Battery only" = "Только заряд";
+"Battery is available, but controls aren't connected – changes won't be sent." = "Уровень заряда доступен, но управление не подключено — изменения не будут отправлены.";
 "Bluetooth is off" = "Bluetooth выключен";
 "No Bluetooth access" = "Нет доступа к Bluetooth";
 "Settings" = "Настройки";

@@ -71,6 +71,7 @@
 "Connecting…" = "接続中…";
 "Looking for earbuds…" = "イヤホンを検索中…";
 "Battery only" = "バッテリーのみ";
+"Battery is available, but controls aren't connected – changes won't be sent." = "バッテリーは確認できますが、操作用の接続がありません。変更は送信されません。";
 "Bluetooth is off" = "Bluetoothがオフです";
 "No Bluetooth access" = "Bluetoothへのアクセスなし";
 "Settings" = "設定";

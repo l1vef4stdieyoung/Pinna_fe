@@ -15,7 +15,11 @@ struct SettingsPage<Content: View>: View {
             ScrollView {
                 VStack(spacing: 18) {
                     if needsBuds && !buds.canControl {
-                        Label(L("Earbuds are not connected – changes won't be sent."), systemImage: "exclamationmark.circle")
+                        let batteryOnly = buds.state == .advertisingOnly || buds.state == .noControlPath
+                        Label(L(batteryOnly
+                                ? "Battery is available, but controls aren't connected – changes won't be sent."
+                                : "Earbuds are not connected – changes won't be sent."),
+                              systemImage: "exclamationmark.circle")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)

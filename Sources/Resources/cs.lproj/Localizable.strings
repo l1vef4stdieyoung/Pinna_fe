@@ -71,6 +71,7 @@
 "Connecting…" = "Připojuji…";
 "Looking for earbuds…" = "Hledám sluchátka…";
 "Battery only" = "Jen baterie";
+"Battery is available, but controls aren't connected – changes won't be sent." = "Baterie je dostupná, ale ovládání není připojeno – změny se neodešlou.";
 "Bluetooth is off" = "Bluetooth je vypnutý";
 "No Bluetooth access" = "Bez přístupu k Bluetooth";
 "Settings" = "Nastavení";
